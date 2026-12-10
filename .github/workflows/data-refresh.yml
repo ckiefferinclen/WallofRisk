@@ -1,0 +1,27 @@
+name: Refresh public CRE dashboard data
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '25 12 * * 1-5'
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Refresh public data snapshots
+        env:
+          CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
+        run: python data_collector.py
+      - name: Commit updated snapshots
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/public_data.csv data/port_trade.csv data/refresh_status.json
+          git diff --cached --quiet || (git commit -m 'Refresh public economic and port data' && git push)
