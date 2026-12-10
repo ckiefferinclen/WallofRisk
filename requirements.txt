@@ -1,8 +1,7 @@
-streamlit>=1.39
-pandas>=2.2
-numpy>=2.0
-plotly>=5.24
-requests>=2.32
-PyYAML>=6.0
-openpyxl>=3.1
-pypdf>=5.0
+streamlit>=1.39,<2
+pandas>=2.2,<3
+numpy>=1.26,<3
+plotly>=5.24,<7
+requests>=2.32,<3
+PyYAML>=6.0,<7
+openpyxl>=3.1,<4
