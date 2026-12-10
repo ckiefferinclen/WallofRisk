@@ -3,7 +3,6 @@ import yaml,pandas as pd,numpy as np,streamlit as st,plotly.graph_objects as go
 from connectors.public_data import fred_series
 from connectors.rca import load_export,load_api
 from connectors.bts import monthly_port_trade
-from connectors.sp500_valuation import series_history, fetch_current
 st.set_page_config(page_title='CRE Leading Indicators',page_icon='🏢',layout='wide')
 PAGES=['CRE Macro Signal Board','Industrial Demand','Office Demand','Risk Monitor','Port Trade','Methodology & Sources']; COLORS={'Supportive':'#2E7D32','Neutral':'#F9A825','Restrictive':'#C62828','No data':'#7A869A'}
 @st.cache_data(ttl=21600,show_spinner=False)
@@ -23,7 +22,6 @@ def empty():return pd.DataFrame(columns=['date','value'])
 def raw(src,s):
  try:
   if src=='fred':return fred_series(s)
-  if src=='sp500':return series_history(s)
   if src=='rca':
    try:
     x=load_api(s,dict(st.secrets))
@@ -85,7 +83,7 @@ def hurdle(m):
 def build():
  ms=config();P=port_data();L={s:raw('fred',s) for s in ['USINFO','USFIRE','USPBS','CPIAUCSL','CPILFESL','M2SL']}
  for m in ms:
-  if m['source'] in ('fred','rca','sp500'):L[m['series']]=raw(m['source'],m['series'])
+  if m['source'] in ('fred','rca'):L[m['series']]=raw(m['source'],m['series'])
  for m in ms:
   if m['source'] in ('derived','census_port') and m['series']!='composite':L[m['series']]=derived(m['series'],L,P)
  scores=[]
@@ -102,12 +100,11 @@ def fmt(v,u):
  if u in ('$bn','$mm'):return f'${v/1e9:,.2f} bn' if u=='$bn' and v>1e7 else f'${v:,.1f}'
  if u in ('lbs','kg'):return f'{v:,.0f}'
  if u=='score':return f'{v:+.2f}'
- if u=='x':return f'{v:.2f}x'
  return f'{v:,.2f}'
 def bubble(m,x):
  lab,_=signal(m,x);c,p,t,y=point(x),point(x,1),point(x,3),point(x,12);arrow='—' if pd.isna(c) or pd.isna(t) else '↑' if c>t else '↓' if c<t else '→';yy=np.nan if pd.isna(c) or pd.isna(y) or y==0 else c/y-1
  with st.container(border=True):
-  src='MSCI / RCA' if m['source']=='rca' else 'U.S. Census International Trade API' if m['source']=='census_port' else 'S&P Dow Jones Indices factsheet' if m['source']=='sp500' else 'Calculated' if m['source']=='derived' else f'FRED · {m["series"]}'
+  src='MSCI / RCA' if m['source']=='rca' else 'U.S. Census International Trade API' if m['source']=='census_port' else 'Calculated' if m['source']=='derived' else f'FRED · {m["series"]}'
   st.markdown(f"<div style='border-top:5px solid {COLORS[lab]};padding-top:8px'><b>{m['name']}</b><div style='font-size:.76rem;color:#6B778C'>Source: {src}</div><div style='font-size:1.85rem;font-weight:800'>{fmt(c,m['unit'])}</div><div style='color:{COLORS[lab]};font-weight:800'>{lab}</div></div>",unsafe_allow_html=True)
   a,b,z=st.columns(3);a.markdown(f'**Prior**<br>{fmt(p,m["unit"])}',unsafe_allow_html=True);b.markdown(f'**3-mo trend**<br>{arrow}',unsafe_allow_html=True);z.markdown(f'**YoY**<br>{"—" if pd.isna(yy) else f"{yy:+.1%}"}',unsafe_allow_html=True)
   st.caption('Latest observation: '+('None' if x.empty else x.date.max().strftime('%b %d, %Y')))
@@ -120,21 +117,7 @@ if st.sidebar.button('Refresh data',use_container_width=True):st.cache_data.clea
 ms=config()
 with st.sidebar.expander('Adjust signal criteria'):
  e=[m for m in ms if m['rule'] not in ('balanced','composite')];n=st.selectbox('Metric',[m['name'] for m in e]);m=next(x for x in e if x['name']==n);w,d=thresholds(m);st.number_input('Supportive boundary',value=w,key='w_'+m['series'],format='%.4f');st.number_input('Restrictive boundary',value=d,key='d_'+m['series'],format='%.4f');st.caption('Session only. Edit metrics.yml for shared defaults.')
-ms,L,P=build()
-if page=='CRE Macro Signal Board':
- @st.cache_data(ttl=86400,show_spinner=False)
- def live_sp500():
-  return fetch_current(timeout=18)
- try:
-  live=live_sp500()
-  for code in ('sp500_pe_trailing','sp500_pe_forward'):
-   historic=L.get(code,empty())
-   row=live[live.series==code][['date','value']].copy()
-   row['date']=pd.to_datetime(row.date)
-   L[code]=pd.concat([historic,row],ignore_index=True).drop_duplicates('date',keep='last').sort_values('date')
- except Exception as exc:
-  st.warning('S&P factsheet retrieval unavailable; showing previously archived readings if any. '+str(exc)[:160])
-st.title(page)
+ms,L,P=build();st.title(page)
 if page=='Port Trade':
  st.caption('Current monthly U.S. port trade from the Census International Trade API. This replaces the stale BTS TEU table.')
  if P.empty:st.error('The Census port feed could not be read. If usage limits become an issue, add an optional CENSUS_API_KEY in Streamlit secrets.')
